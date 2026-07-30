@@ -1,0 +1,7 @@
+../Src/gpio.c:39:6:gpio_init	1
+../Src/gpio.c:69:6:gpio_buttons_update	5
+../Src/gpio.c:88:9:gpio_button_arm	1
+../Src/gpio.c:89:9:gpio_button_estop	1
+../Src/gpio.c:91:17:led_pin	3
+../Src/gpio.c:100:6:gpio_led_set	2
+../Src/gpio.c:107:6:gpio_led_toggle	1

@@ -1,0 +1,10 @@
+../Inc/stm32f446_regs.h:232:20:nvic_enable_irq	1
+../Src/uart.c:43:6:uart1_init	1
+../Src/uart.c:63:6:uart1_write	3
+../Src/uart.c:71:9:uart1_available	1
+../Src/uart.c:76:9:uart1_read	2
+../Src/uart.c:91:6:USART3_IRQHandler	3
+../Src/uart.c:106:6:uart2_init	1
+../Src/uart.c:124:6:uart2_write_char	2
+../Src/uart.c:130:6:uart2_print	2
+../Src/uart.c:137:6:uart2_print_int	5

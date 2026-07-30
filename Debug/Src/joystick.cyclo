@@ -1,0 +1,6 @@
+../Src/joystick.c:69:17:filter_step	1
+../Src/joystick.c:79:16:normalize	7
+../Src/joystick.c:101:6:joystick_init	4
+../Src/joystick.c:127:6:joystick_update	6
+../Src/joystick.c:172:19:joystick_get_command	1
+../Src/joystick.c:177:6:joystick_get_diag	1

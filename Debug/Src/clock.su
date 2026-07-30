@@ -1,0 +1,2 @@
+../Src/clock.c:36:6:SystemInit	4	static,ignoring_inline_asm
+../Src/clock.c:45:6:clock_init	4	static
