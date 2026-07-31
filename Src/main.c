@@ -65,7 +65,40 @@ static void debug_print(void)
     uart2_print(" YAW:");      uart2_print_int(c.yaw);
     uart2_print(" | ARM:");    uart2_print_int(c.armed);
     uart2_print(" ES:");       uart2_print_int(c.estop);
+
+    /* Name any axis that has been pinned at a rail, far from its own centre,
+     * for several seconds - i.e. a wire that came loose after calibration. The
+     * command itself is left untouched; this only makes the fault visible. */
+    for (uint8_t i = 0; i < 4; i++) {
+        if (d.stuck[i]) {
+            uart2_print("  ** STUCK:");
+            uart2_print(joystick_axis_name(i));
+        }
+    }
     uart2_print("\r\n");
+}
+
+/* One-shot calibration report. Printed once at boot so a bad centre is obvious
+ * immediately, instead of silently becoming a permanent full-scale command. */
+static uint8_t report_calibration(void)
+{
+    joystick_diag_t d;
+    uint8_t bad = 0;
+
+    joystick_get_diag(&d);
+    uart2_print("[GS] Stick calibration (expect ~2048 on a healthy centred pot):\r\n");
+    for (uint8_t i = 0; i < 4; i++) {
+        uart2_print("      ");
+        uart2_print(joystick_axis_name(i));
+        uart2_print(" centre=");
+        uart2_print_int((int32_t)d.center[i]);
+        if (d.center_railed[i]) {
+            uart2_print("   <-- RAILED: pot dead or hard over at power-up");
+            bad = 1;
+        }
+        uart2_print("\r\n");
+    }
+    return bad;
 }
 
 int main(void)
@@ -80,6 +113,13 @@ int main(void)
     joystick_init();       /* capture stick centers (keep them centered!) */
 
     uart2_print("\r\n[GS] Ground Station online. Link @115200, 50 Hz.\r\n");
+    if (report_calibration()) {
+        /* Fault LED on: at least one axis calibrated against a rail, so its
+         * zero point is meaningless. Re-seat the wiring and power-cycle with
+         * the sticks untouched. */
+        gpio_led_set(LED_FAULT, 1);
+        uart2_print("[GS] WARNING: recalibrate with sticks centred before arming.\r\n");
+    }
     gpio_led_set(LED_HEARTBEAT, 1);
 
     /* ---- Scheduler timestamps ---- */

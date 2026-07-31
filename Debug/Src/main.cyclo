@@ -1,3 +1,4 @@
 ../Src/main.c:37:13:send_control_packet	1
-../Src/main.c:45:13:debug_print	1
-../Src/main.c:71:5:main	5
+../Src/main.c:45:13:debug_print	3
+../Src/main.c:83:16:report_calibration	3
+../Src/main.c:104:5:main	6

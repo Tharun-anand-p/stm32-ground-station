@@ -52,12 +52,29 @@ void joystick_update(void);
 /** @brief Latest conditioned command (copy). */
 control_command_t joystick_get_command(void);
 
-/* Diagnostic snapshot: filtered raw ADC counts and captured centers, ordered
- * [0]=Surge [1]=Heave [2]=Roll [3]=Yaw. Used only for bench debugging. */
+/* Diagnostic snapshot. Ordered by PHYSICAL stick axis, not by DOF, so the
+ * numbers line up with the wiring when probing a fault:
+ *   [0] = Right VRy (PB0)   [1] = Left VRy (PA1)
+ *   [2] = Left  VRx (PA0)   [3] = Right VRx (PA4)
+ *
+ * center_railed / stuck are the input-plausibility flags (see joystick.c):
+ *   center_railed : the boot calibration captured a centre at an ADC rail, so
+ *                   that pot was already dead or displaced at power-up.
+ *   stuck         : the axis has sat pinned at a rail, far from its own
+ *                   captured centre, for several seconds - the signature of a
+ *                   wire that came loose AFTER a good calibration. This is the
+ *                   one that matters: a boot-only check cannot see it.
+ * Both are advisory. They report, they never silently alter the command - the
+ * AUV's arm-centering gate is the layer that actually withholds thrust. */
 typedef struct {
-    uint16_t raw[4];      /* latest moving-average value, 0..4095 */
-    uint16_t center[4];   /* calibration center captured at boot  */
+    uint16_t raw[4];           /* latest moving-average value, 0..4095 */
+    uint16_t center[4];        /* calibration center captured at boot  */
+    uint8_t  center_railed[4]; /* 1 = implausible centre at calibration */
+    uint8_t  stuck[4];         /* 1 = pinned at a rail, away from centre */
 } joystick_diag_t;
+
+/** @brief Human-readable name of a diagnostic axis index (0..3). */
+const char *joystick_axis_name(uint8_t idx);
 
 void joystick_get_diag(joystick_diag_t *d);
 

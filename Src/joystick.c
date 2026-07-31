@@ -53,12 +53,36 @@ static const uint8_t s_invert[AX_COUNT] = {
     INV_LEFT_VRX, INV_LEFT_VRY, INV_RIGHT_VRX, INV_RIGHT_VRY
 };
 
+/* ---- Input plausibility monitoring --------------------------------------
+ * A pot wiper that loses its wire does not read "nothing" - the ADC input
+ * floats to a rail, and the conditioning chain below faithfully turns that into
+ * a full-scale +/-1000 command that never goes away. That is indistinguishable
+ * from a legitimately held stick unless we also look at DISTANCE FROM THE
+ * AXIS'S OWN CENTRE and at HOW LONG it has been there.
+ *
+ * So an axis is called "stuck" only when it is pinned at a rail AND far from
+ * the centre captured for it AND has stayed that way for several seconds. That
+ * combination catches a wire lost after boot, while staying quiet about the
+ * known-faulty Right VRy pot (it rests AT a rail, but that rail IS its centre,
+ * so its distance-from-centre is ~0 and it never trips).                     */
+#define CENTER_LO      300U      /* a plausible calibration centre lives   */
+#define CENTER_HI      3795U     /* comfortably inside these bounds        */
+#define RAIL_LO        100U      /* at/below this the input is at 0 V      */
+#define RAIL_HI        3995U     /* at/above this the input is at VREF     */
+#define STUCK_DELTA    1000      /* counts from centre to count as "far"   */
+#define STUCK_TICKS    300U      /* 100 Hz -> ~3 s before declaring stuck  */
+
 /* Moving-average state per axis. */
 static uint16_t s_ring[AX_COUNT][FILTER_LEN];
 static uint32_t s_sum[AX_COUNT];
 static uint8_t  s_ring_idx[AX_COUNT];
 static uint16_t s_center[AX_COUNT];
 static uint16_t s_filtered[AX_COUNT];   /* latest moving-average, for diag */
+
+/* Plausibility state per axis. */
+static uint8_t  s_center_railed[AX_COUNT];
+static uint16_t s_stuck_cnt[AX_COUNT];
+static uint8_t  s_stuck[AX_COUNT];
 
 /* Button edge/latch state. */
 static uint8_t  s_arm_prev = 0, s_estop_prev = 0;
@@ -114,6 +138,13 @@ void joystick_init(void)
         }
         s_sum[ax] = (uint32_t)s_center[ax] * FILTER_LEN;
         s_ring_idx[ax] = 0;
+
+        /* Flag a centre captured at a rail: that pot was dead or hard over
+         * during calibration, so its "zero" is meaningless from here on. */
+        s_center_railed[ax] = (uint8_t)(s_center[ax] < CENTER_LO ||
+                                        s_center[ax] > CENTER_HI);
+        s_stuck_cnt[ax] = 0;
+        s_stuck[ax]     = 0;
     }
 
     s_cmd.surge = s_cmd.sway = s_cmd.heave = 0;
@@ -133,6 +164,21 @@ void joystick_update(void)
         uint16_t flt = filter_step(ax, raw);
         s_filtered[ax] = flt;
         axval[ax] = normalize(ax, flt);
+
+        /* Stuck-at-rail detection: pinned at a rail AND far from this axis's
+         * own centre. Both conditions are required so a genuinely held stick
+         * (near a rail but that IS where it belongs, e.g. the faulty PB0 pot)
+         * does not raise a false alarm. Timed, so a brief full deflection
+         * during normal piloting never trips it. */
+        int32_t dist = (int32_t)flt - (int32_t)s_center[ax];
+        if (dist < 0) dist = -dist;
+
+        if ((flt <= RAIL_LO || flt >= RAIL_HI) && dist > STUCK_DELTA) {
+            if (s_stuck_cnt[ax] < STUCK_TICKS) s_stuck_cnt[ax]++;
+        } else {
+            s_stuck_cnt[ax] = 0;
+        }
+        s_stuck[ax] = (uint8_t)(s_stuck_cnt[ax] >= STUCK_TICKS);
     }
 
     /* Axis -> DOF mapping.
@@ -174,11 +220,28 @@ control_command_t joystick_get_command(void)
     return s_cmd;
 }
 
+/* Diagnostic index -> internal axis. Ordered by PHYSICAL stick position, which
+ * is what you actually probe when chasing a wiring fault. (The old comments
+ * here labelled these by DOF and were wrong after the Surge/Roll swap above.) */
+static const uint8_t s_diag_axis[4] = { AX_RVRY, AX_LVRY, AX_LVRX, AX_RVRX };
+
+const char *joystick_axis_name(uint8_t idx)
+{
+    switch (idx) {
+        case 0:  return "RY(PB0,roll)";
+        case 1:  return "LY(PA1,heave)";
+        case 2:  return "LX(PA0,surge)";
+        default: return "RX(PA4,yaw)";
+    }
+}
+
 void joystick_get_diag(joystick_diag_t *d)
 {
-    /* Report in DOF order: Surge, Heave, Roll, Yaw. */
-    d->raw[0] = s_filtered[AX_RVRY];  d->center[0] = s_center[AX_RVRY];  /* Surge */
-    d->raw[1] = s_filtered[AX_LVRY];  d->center[1] = s_center[AX_LVRY];  /* Heave */
-    d->raw[2] = s_filtered[AX_LVRX];  d->center[2] = s_center[AX_LVRX];  /* Roll  */
-    d->raw[3] = s_filtered[AX_RVRX];  d->center[3] = s_center[AX_RVRX];  /* Yaw   */
+    for (uint8_t i = 0; i < 4; i++) {
+        uint8_t ax = s_diag_axis[i];
+        d->raw[i]           = s_filtered[ax];
+        d->center[i]        = s_center[ax];
+        d->center_railed[i] = s_center_railed[ax];
+        d->stuck[i]         = s_stuck[ax];
+    }
 }

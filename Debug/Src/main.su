@@ -1,3 +1,4 @@
 ../Src/main.c:37:13:send_control_packet	40	static
-../Src/main.c:45:13:debug_print	40	static
-../Src/main.c:71:5:main	32	static
+../Src/main.c:45:13:debug_print	48	static
+../Src/main.c:83:16:report_calibration	40	static
+../Src/main.c:104:5:main	32	static
